@@ -1,11 +1,523 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// CareConnect - Prisma Schema (Physical Database Design) v1.3
+// Matches CareConnect_Database_Design_v1.2.md (logical design), with corrections
+// applied after schema review (see changelog at bottom of file).
+// PostgreSQL, 13 models.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===================== ENUMS =====================
+
+enum Role {
+  CUSTOMER
+  VENDOR
+  ADMIN
+}
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum Section {
+  ELDERLY
+  BABYSITTING
+}
+
+enum DocType {
+  CITIZENSHIP
+  PAN
+  PHOTO
+  QUALIFICATION
+}
+
+enum SectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+enum PriceUnit {
+  HOURLY
+  DAILY
+  WEEKLY
+}
+
+// v1.3: added CANCELLED_BY_ADMIN - admin can cancel on BR-CAN-01, previously had
+// no matching status (only cancelledBy=ADMIN with no corresponding BookingStatus).
+enum BookingStatus {
+  PENDING
+  AWAITING_PAYMENT
+  CONFIRMED
+  COMPLETED
+  REJECTED
+  EXPIRED
+  CANCELLED_BY_CUSTOMER
+  CANCELLED_BY_VENDOR
+  CANCELLED_BY_ADMIN
+}
+
+enum CancelledBy {
+  CUSTOMER
+  VENDOR
+  ADMIN
+}
+
+enum FileType {
+  JPG
+  PNG
+  PDF
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  COMPLETED
+  EXPIRED
+  FAILED
+  CANCELLED
+}
+
+enum LedgerLineType {
+  EARNING
+  COMMISSION
+  CANCELLATION_VENDOR_SHARE
+  CANCELLATION_PLATFORM_SHARE
+  PAYOUT_PAID
+}
+
+// v1.3: added - BR-NOT-01 defines a fixed event list; this was a free-text
+// String before, which allowed typos/drift between what's created and what's queried.
+enum NotificationType {
+  VERIFICATION_RESULT
+  NEW_BOOKING
+  BOOKING_ACCEPTED
+  BOOKING_REJECTED
+  AUTO_REJECTED
+  PAYMENT_DUE
+  PAYMENT_VERIFIED
+  SESSION_EXPIRED
+  CANCELLATION
+  REFUND_RECORDED
+  PAYOUT_PAID
+  STRIKE
+  SUSPENSION
+  REVIEW_RECEIVED
+}
+
+// ===================== 1. users =====================
+
+model User {
+  id           String       @id @default(uuid())
+  name         String
+  email        String       @unique
+  passwordHash String?      @map("password_hash")
+  authProvider AuthProvider @default(LOCAL) @map("auth_provider")
+  googleId     String?      @unique @map("google_id")
+  role         Role
+  phone        String?
+  address      String?
+  status       UserStatus   @default(ACTIVE)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  vendorProfile      VendorProfile? // 1:0..1, present only if role = VENDOR
+  bookingsAsCustomer Booking[]       @relation("CustomerBookings")
+  reviewsAsCustomer  Review[]        @relation("CustomerReviews")
+  favorites          Favorite[]
+  notifications      Notification[]
+  reviewedSections   VendorSection[] @relation("SectionReviewedBy")
+  revokedSections    VendorSection[] @relation("SectionRevokedBy")
+
+  @@map("users")
+}
+
+// ===================== 2. vendor_profiles =====================
+
+model VendorProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique @map("user_id")
+  panNumber   String   @unique @map("pan_number") // 9 digits numeric, BR-VER-02/03
+  dateOfBirth DateTime @map("date_of_birth") @db.Date
+  // NOTE (v1.3, kept deliberately, see BR section 19a): this duplicates
+  // User.status = SUSPENDED in meaning for a VENDOR row. Kept separate because
+  // "suspended" here specifically means "hidden from search, no new bookings"
+  // (BR-STR-04) which is vendor-domain behavior, distinct from the account-wide
+  // ACTIVE/SUSPENDED/DEACTIVATED lifecycle on User. Keep both in sync in code:
+  // when suspending a vendor for strikes, set both this flag AND User.status.
+  suspended   Boolean  @default(false)
+  // NOTE (v1.3, kept deliberately, see BR section 19a): strikeCount is a cached,
+  // derivable value (len(strikes)). Kept for fast suspension-threshold checks
+  // (BR-STR-03). Must be incremented in the SAME transaction as any append to
+  // `strikes` - never update one without the other.
+  strikeCount Int      @default(0) @map("strike_count")
+  strikes     Json     @default("[]") // [{bookingId, reason, date}]
+  ratingAvg   Decimal? @map("rating_avg") @db.Decimal(3, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user            User             @relation(fields: [userId], references: [id])
+  documents       VendorDocument[]
+  sections        VendorSection[]
+  services        Service[]
+  availability    Availability[]
+  bookings        Booking[]        @relation("VendorBookings")
+  earningsLines   EarningsLine[]
+  favoritedBy     Favorite[]
+  reviewsAsVendor Review[]         @relation("VendorReviews")
+
+  @@map("vendor_profiles")
+}
+
+// ===================== 3. vendor_documents =====================
+
+model VendorDocument {
+  id         String   @id @default(uuid())
+  vendorId   String   @map("vendor_id")
+  docType    DocType  @map("doc_type")
+  section    Section? // only set for QUALIFICATION, BR-VER-11
+  filePath   String   @map("file_path")
+  fileType   FileType @map("file_type")
+  fileSize   Int      @map("file_size") // bytes, <= 5MB (BR-VER-06)
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id])
+
+  // v1.3: NOT made unique on (vendorId, docType, section) - deliberate choice,
+  // not an oversight. Keeping every upload (even superseded ones) preserves
+  // document history for admin review/resubmission (BR-VER-13/14). The CURRENT
+  // document for a doc_type/section is the one referenced by the vendor's
+  // latest application state in application code, not enforced here.
+  @@index([vendorId])
+  @@map("vendor_documents")
+}
+
+// ===================== 4. vendor_sections =====================
+
+model VendorSection {
+  id              String        @id @default(uuid())
+  vendorId        String        @map("vendor_id")
+  section         Section
+  status          SectionStatus @default(PENDING)
+  // qualified is NOT redundant with status: this is the Elderly-only skill
+  // badge (BR-VER-05a), independent of approval. A section can be APPROVED
+  // with qualified=false (normal case) or APPROVED with qualified=true
+  // (qualification document accepted). qualified is never true unless
+  // status=APPROVED, but the reverse is not implied.
+  qualified       Boolean       @default(false)
+  attemptCount    Int           @default(0) @map("attempt_count") // max 3, BR-VER-14
+  rejectionReason String?       @map("rejection_reason")
+  reviewedBy      String?       @map("reviewed_by")
+  reviewedAt      DateTime?     @map("reviewed_at")
+  submittedAt     DateTime      @default(now()) @map("submitted_at")
+  revokeReason    String?       @map("revoke_reason")
+  revokedBy       String?       @map("revoked_by")
+  revokedAt       DateTime?     @map("revoked_at")
+
+  vendor   VendorProfile @relation(fields: [vendorId], references: [id])
+  reviewer User?         @relation("SectionReviewedBy", fields: [reviewedBy], references: [id])
+  revoker  User?         @relation("SectionRevokedBy", fields: [revokedBy], references: [id])
+
+  @@unique([vendorId, section]) // one row per vendor+section
+  @@map("vendor_sections")
+}
+
+// ===================== 5. services =====================
+
+model Service {
+  id          String    @id @default(uuid())
+  vendorId    String    @map("vendor_id")
+  section     Section
+  title       String
+  description String?
+  price       Decimal   @db.Decimal(10, 2) // vendor price, must be > 0 (BR-SVC-02)
+  priceUnit   PriceUnit @map("price_unit")
+  location    String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  vendor       VendorProfile  @relation(fields: [vendorId], references: [id])
+  availability Availability[]
+  bookings     Booking[]
+
+  // v1.3: added - foreign keys are not auto-indexed by Postgres/Prisma.
+  @@index([vendorId])
+  @@index([section, active]) // search/browse filter path (BR-SVC-08)
+  @@map("services")
+}
+
+// ===================== 6. availability =====================
+
+model Availability {
+  id        String   @id @default(uuid())
+  vendorId  String   @map("vendor_id") // denormalized for query convenience (19a)
+  serviceId String   @map("service_id")
+  startTime DateTime @map("start_time")
+  endTime   DateTime @map("end_time")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  vendor   VendorProfile @relation(fields: [vendorId], references: [id])
+  service  Service       @relation(fields: [serviceId], references: [id])
+  // v1.3 FIX: changed from `Booking?` (1:0..1) to `Booking[]` (1:many).
+  // A slot can have MULTIPLE bookings over its lifetime (e.g. one REJECTED,
+  // then a later one CONFIRMED) now that availabilityId is no longer @unique.
+  // Only one ACTIVE booking at a time is enforced by the partial unique index
+  // on Booking.availabilityId (see that field's comment), not by this relation.
+  bookings Booking[]
+
+  @@index([vendorId, startTime]) // overlap checks, availability search
+  @@index([serviceId]) // v1.3: added
+  @@map("availability")
+}
+
+// ===================== 7. bookings =====================
+
+model Booking {
+  id              String        @id @default(uuid())
+  customerId      String        @map("customer_id")
+  vendorId        String        @map("vendor_id")
+  serviceId       String        @map("service_id")
+  // v1.3 FIX: dropped @unique from this field. A hard unique constraint on
+  // availabilityId meant that once ANY booking (even a REJECTED/EXPIRED/
+  // CANCELLED one) existed for a slot, no one could ever book that slot again -
+  // this silently broke rebooking. The real rule (BR-BKG-03) is "no two ACTIVE
+  // bookings on the same slot," not "no two bookings ever."
+  // The correct constraint is enforced via a partial unique index applied in a
+  // raw SQL migration (see migration.sql comment below), covering only rows
+  // where status IN ('PENDING','AWAITING_PAYMENT','CONFIRMED','COMPLETED'):
+  //
+  //   CREATE UNIQUE INDEX bookings_active_availability_unique
+  //   ON bookings (availability_id)
+  //   WHERE status IN ('PENDING','AWAITING_PAYMENT','CONFIRMED','COMPLETED');
+  //
+  // This still gives DB-level double-booking protection (defense in depth
+  // alongside the SELECT...FOR UPDATE transaction lock, BR-BKG-03/04) while
+  // allowing a slot to be rebooked after its previous booking dies.
+  availabilityId  String        @map("availability_id")
+  status          BookingStatus @default(PENDING)
+  section         Section
+  details         Json // section detail form (BR-BKG-06)
+  // v1.3 NOTE (not a bug): recurringRuleId is intentionally a plain string tag,
+  // not a foreign key to a RecurringRule model. Business Rules v1.2 section 19
+  // explicitly simplified recurring bookings to "independent sessions created
+  // up front" with no series-level entity - there is deliberately no
+  // RecurringRule table to point to. This field exists only so the UI can
+  // group/display sessions that share a series, and for the "cancel series"
+  // convenience sweep (BR-REC-07).
+  recurringRuleId String?       @map("recurring_rule_id")
+  paymentDeadline DateTime?     @map("payment_deadline")
+
+  // Snapshots - written ONLY at payment verification (BR-EAR-02), never earlier
+  vendorAmount   Decimal? @map("vendor_amount") @db.Decimal(10, 2)
+  serviceFee     Decimal? @map("service_fee") @db.Decimal(10, 2)
+  totalAmount    Decimal? @map("total_amount") @db.Decimal(10, 2)
+  commissionRate Decimal? @map("commission_rate") @db.Decimal(5, 2)
+
+  // Cancellation fields - populated only if cancelled
+  cancelledBy   CancelledBy? @map("cancelled_by")
+  cancelReason  String?      @map("cancel_reason")
+  cancelledAt   DateTime?    @map("cancelled_at")
+  priceRefunded Decimal?     @map("price_refunded") @db.Decimal(10, 2)
+  feeRefunded   Decimal?     @map("fee_refunded") @db.Decimal(10, 2)
+  vendorShare   Decimal?     @map("vendor_share") @db.Decimal(10, 2)
+  platformShare Decimal?     @map("platform_share") @db.Decimal(10, 2)
+
+  acceptedAt  DateTime? @map("accepted_at")
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  customer     User           @relation("CustomerBookings", fields: [customerId], references: [id])
+  vendor       VendorProfile  @relation("VendorBookings", fields: [vendorId], references: [id])
+  service      Service        @relation(fields: [serviceId], references: [id])
+  availability Availability   @relation(fields: [availabilityId], references: [id])
+  payments     Payment[]
+  earnings     EarningsLine[]
+  review       Review?
+  visitReport  VisitReport?
+
+  @@index([customerId])
+  @@index([vendorId])
+  @@index([status])
+  @@map("bookings")
+}
+
+// ===================== 8. payments =====================
+
+model Payment {
+  id            String        @id @default(uuid())
+  bookingId     String        @map("booking_id")
+  pidx          String        @unique // Khalti payment ID (BR-PAY-10)
+  transactionId String?       @unique @map("transaction_id") // set only once verified
+  // Money unit note (v1.3, clarified): amount here is INT PAISA (NPR x 100),
+  // for direct compatibility with Khalti's API (BR-PAY-09). Every OTHER money
+  // field in this schema (Booking.*Amount, EarningsLine.amount, Service.price,
+  // etc.) is Decimal NPR (rupees). Convert explicitly at the boundary - never
+  // mix paisa ints and rupee decimals in the same calculation without an
+  // explicit /100 or *100 conversion.
+  amount        Int
+  status        PaymentStatus
+  expiresAt     DateTime      @map("expires_at")
+  verifiedAt    DateTime?     @map("verified_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@index([bookingId]) // v1.3: added
+  @@map("payments")
+}
+
+// ===================== 9. earnings (ledger, append-only) =====================
+
+model EarningsLine {
+  id        String         @id @default(uuid())
+  // bookingId stays nullable deliberately (Database Design doc, section 9):
+  // null only for a standalone PAYOUT_PAID line, which isn't tied to one booking.
+  bookingId String?        @map("booking_id")
+  // v1.3 FIX: vendorId is now REQUIRED (was nullable). Every ledger line -
+  // including PAYOUT_PAID - always has an owning vendor; there was no valid
+  // case for a vendor-less earnings line. Only bookingId stays optional.
+  vendorId  String         @map("vendor_id")
+  lineType  LedgerLineType @map("line_type")
+  amount    Decimal        @db.Decimal(10, 2)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  booking Booking?      @relation(fields: [bookingId], references: [id])
+  vendor  VendorProfile @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId]) // v1.3: added
+  @@index([bookingId]) // v1.3: added
+  @@map("earnings")
+}
+
+// ===================== 10. reviews =====================
+
+model Review {
+  id           String   @id @default(uuid())
+  bookingId    String   @unique @map("booking_id") // BR-REV-02, one review per booking
+  customerId   String   @map("customer_id")
+  vendorId     String   @map("vendor_id")
+  rating       Int // 1-5, BR-REV-03 - NOT enforceable in Prisma; add a raw SQL
+  // CHECK (rating BETWEEN 1 AND 5) in the migration, or validate in app code.
+  comment      String?
+  hidden       Boolean  @default(false)
+  hiddenReason String?  @map("hidden_reason")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  booking  Booking       @relation(fields: [bookingId], references: [id])
+  customer User          @relation("CustomerReviews", fields: [customerId], references: [id])
+  vendor   VendorProfile @relation("VendorReviews", fields: [vendorId], references: [id])
+
+  @@index([vendorId]) // v1.3: added
+  @@map("reviews")
+}
+
+// ===================== 11. favorites =====================
+
+model Favorite {
+  id         String   @id @default(uuid())
+  customerId String   @map("customer_id")
+  vendorId   String   @map("vendor_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer User          @relation(fields: [customerId], references: [id])
+  vendor   VendorProfile @relation(fields: [vendorId], references: [id])
+
+  @@unique([customerId, vendorId]) // BR-FAV-02
+  @@map("favorites")
+}
+
+// ===================== 12. notifications =====================
+
+model Notification {
+  id           String           @id @default(uuid())
+  userId       String           @map("user_id")
+  // v1.3 FIX: changed from free-text String to the NotificationType enum
+  // above, matching BR-NOT-01's fixed event list exactly - prevents typos
+  // and drift between what's created and what's queried/filtered.
+  type         NotificationType
+  message      String
+  groupedCount Int              @default(1) @map("grouped_count")
+  read         Boolean          @default(false)
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  // v1.3: changed from a single-column index to a composite one - the actual
+  // query pattern (BR-NOT-02/03) is "this user's unread notifications," so the
+  // composite index serves that directly instead of just the FK lookup.
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+// ===================== 13. visit_reports =====================
+
+model VisitReport {
+  id            String    @id @default(uuid())
+  bookingId     String    @unique @map("booking_id") // BR-VIS-01
+  notes         String
+  bloodPressure String?   @map("blood_pressure") // Elderly only, BR-VIS-02
+  pulse         Int? // plausible range 30-220, BR-VIS-03
+  temperature   Decimal?  @db.Decimal(4, 1) // Celsius, plausible range 30.0-43.0
+  submittedAt   DateTime  @default(now()) @map("submitted_at")
+  editedAt      DateTime? @map("edited_at") // edits within 24h, BR-VIS-06
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@map("visit_reports")
+}
+
+// =====================================================================
+// CHANGELOG v1.2 -> v1.3 (schema review fixes, post Antigravity review)
+// =====================================================================
+// FIXED (real bugs):
+//   1. Booking.availabilityId: dropped @unique (was blocking rebooking after
+//      a slot's booking died). Replaced with a partial unique index applied
+//      via raw SQL migration - see comment above Booking.availabilityId.
+//   2. BookingStatus: added CANCELLED_BY_ADMIN (BR-CAN-01 allows admin
+//      cancellation, but no status previously existed for it).
+//   3. EarningsLine.vendorId: made required (was nullable with no valid
+//      vendor-less case).
+//   4. Notification.type: changed String -> NotificationType enum.
+// ADDED (missing indexes):
+//   Service(vendorId), Service(section, active), Availability(serviceId),
+//   Payment(bookingId), Review(vendorId), EarningsLine(vendorId),
+//   EarningsLine(bookingId), Notification(userId, read) [composite, replaces
+//   the old single-column userId index].
+// DOCUMENTED (not changed - confirmed deliberate design, with comments added
+// so this doesn't read as an oversight on next review):
+//   - recurringRuleId stays a plain tag, not a FK (no RecurringRule model by
+//     design, BR section 19/v1.2 simplification).
+//   - VendorProfile.suspended vs User.status=SUSPENDED: distinct meanings,
+//     kept in sync manually in application code.
+//   - strikeCount vs strikes JSON: intentional cache, kept in sync in the
+//     same transaction.
+//   - VendorSection.qualified vs status=APPROVED: NOT redundant, qualified is
+//     the Elderly-only skill badge, independent of approval.
+//   - Booking.vendorId/section and Review.vendorId/customerId duplicating
+//     Booking: deliberate denormalization for query convenience (BR section 19a).
+//   - VendorDocument has no (vendorId, docType, section) uniqueness: keeps
+//     document history on resubmission by design.
+// STILL REQUIRES APPLICATION-LEVEL OR RAW-SQL ENFORCEMENT (cannot be expressed
+// in schema.prisma):
+//   - Availability: no overlapping slots per vendor (BR-SVC-05) - app logic or
+//     a Postgres EXCLUDE USING gist constraint.
+//   - Review.rating BETWEEN 1 AND 5 - raw SQL CHECK constraint or app validation.
+//   - The booking concurrency lock itself (SELECT ... FOR UPDATE) - this was
+//     never a schema concern; it lives in the booking service's transaction.
