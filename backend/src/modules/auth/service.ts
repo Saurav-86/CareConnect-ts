@@ -41,10 +41,20 @@ export async function login(input: { email: string; password: string }) {
 export async function googleLogin(input: { idToken: string; role?: "CUSTOMER" | "VENDOR" | undefined }) {
   if (!env.googleClientId) throw new AppError(503, "GOOGLE_AUTH_NOT_CONFIGURED", "Google sign-in is not configured");
   const client = new OAuth2Client(env.googleClientId);
-  const ticket = await client.verifyIdToken({ idToken: input.idToken, audience: env.googleClientId });
-  const payload = ticket.getPayload();
+  let ticket;
+  try {
+    ticket = await client.verifyIdToken({ idToken: input.idToken, audience: env.googleClientId });
+  } catch {
+    throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Google sign-in could not be verified");
+  }
+  let payload;
+  try {
+    payload = ticket.getPayload();
+  } catch {
+    throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Google sign-in could not be verified");
+  }
   if (!payload?.sub || payload.email_verified !== true || !payload.email) {
-    throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Google email could not be verified");
+    throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Google sign-in could not be verified");
   }
   const email = payload.email.trim().toLowerCase();
   let user = await prisma.user.findUnique({ where: { googleId: payload.sub } });
