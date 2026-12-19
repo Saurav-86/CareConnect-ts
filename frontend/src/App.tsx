@@ -1,4 +1,7 @@
 import { isApiConfigured } from "./lib/api/client";
+import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
+import { PublicShell } from "./components/layout";
+import LandingPage from "./pages/public/LandingPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -16,9 +19,22 @@ export default function App() {
     );
   }
   return (
-    <main className="min-h-dvh bg-page px-6 py-10 text-ink">
-      <p className="font-heading text-3xl font-semibold text-primary">CareConnect</p>
-      <p className="mt-3 text-muted">Care starts with trust.</p>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<PublicShell><Outlet /></PublicShell>}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+function NotFoundPage() {
+  return (
+    <section className="mx-auto max-w-page px-5 py-20 text-center sm:px-8">
+      <h1 className="font-heading text-3xl font-semibold text-primary">Page not found</h1>
+      <p className="mt-3 text-sm text-muted">The page you’re looking for doesn’t exist.</p>
+    </section>
   );
 }

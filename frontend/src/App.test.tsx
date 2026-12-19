@@ -12,7 +12,8 @@ describe("App", () => {
     const { default: App } = await import("./App");
 
     render(<App />);
-    expect(screen.getByText("CareConnect")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Elderly care & babysitting, booked with trust/i })).toBeInTheDocument();
+    expect(screen.getByText("What gets checked")).toBeInTheDocument();
   });
 
   it("shows a clear configuration error when VITE_API_URL is missing in development", async () => {
