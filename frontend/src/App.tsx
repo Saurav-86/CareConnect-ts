@@ -4,6 +4,7 @@ import { PublicShell } from "./components/layout";
 import LandingPage from "./pages/public/LandingPage";
 import AboutPage from "./pages/public/AboutPage";
 import ContactPage from "./pages/public/ContactPage";
+import PrivacyPage from "./pages/public/PrivacyPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
