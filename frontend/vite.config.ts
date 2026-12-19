@@ -6,6 +6,7 @@ export default defineConfig({
   server: { port: 5173, strictPort: true },
   test: {
     environment: "jsdom",
+    environmentOptions: { jsdom: { url: "http://localhost" } },
     setupFiles: "./src/test/setup.ts",
     restoreMocks: true,
   },
