@@ -2,6 +2,7 @@ import { isApiConfigured } from "./lib/api/client";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { PublicShell } from "./components/layout";
 import LandingPage from "./pages/public/LandingPage";
+import AboutPage from "./pages/public/AboutPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -23,6 +24,7 @@ export default function App() {
       <Routes>
         <Route element={<PublicShell><Outlet /></PublicShell>}>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/about" element={<AboutPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
