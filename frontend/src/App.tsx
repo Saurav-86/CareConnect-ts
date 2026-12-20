@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom
 import { PublicShell } from "./components/layout";
 import { RequireRole } from "./components/auth/RouteGuards";
 import { AuthProvider } from "./lib/auth";
+import { SectionProvider } from "./context/SectionContext";
 import { Card, Eyebrow } from "./components/ui";
 import LandingPage from "./pages/public/LandingPage";
 import AboutPage from "./pages/public/AboutPage";
@@ -12,6 +13,7 @@ import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
 import IdentityPage from "./pages/vendor/IdentityPage";
 import DocumentsPage from "./pages/vendor/DocumentsPage";
+import SectionsPage from "./pages/vendor/SectionsPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -31,7 +33,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <SectionProvider>
+          <AppRoutes />
+        </SectionProvider>
       </AuthProvider>
     </BrowserRouter>
   );
@@ -42,6 +46,8 @@ function AppRoutes() {
     <Routes>
       <Route element={<PublicShell><Outlet /></PublicShell>}>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/elderly" element={<LandingPage />} />
+        <Route path="/babysitting" element={<LandingPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
@@ -57,6 +63,7 @@ function AppRoutes() {
         <Route path="/caregiver/verification" element={<Navigate to="/caregiver/verification/identity" replace />} />
         <Route path="/caregiver/verification/identity" element={<IdentityPage />} />
         <Route path="/caregiver/verification/documents" element={<DocumentsPage />} />
+        <Route path="/caregiver/verification/sections" element={<SectionsPage />} />
       </Route>
     </Routes>
   );

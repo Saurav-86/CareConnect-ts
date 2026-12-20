@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PageContainer } from "../../components/layout";
 import { Card, Eyebrow, SectionToggle } from "../../components/ui";
-import type { CareSection } from "../../components/ui";
+import { useSection } from "../../context/section-context";
 
 const checks = [
   { number: "01", title: "Identity", detail: "Date of birth and PAN details" },
@@ -11,7 +10,7 @@ const checks = [
 ];
 
 export default function LandingPage() {
-  const [activeSection, setActiveSection] = useState<CareSection>("ELDERLY");
+  const { section, setSection } = useSection();
 
   return (
     <>
@@ -76,7 +75,7 @@ export default function LandingPage() {
             <h2 className="font-heading text-2xl font-semibold leading-tight text-primary sm:text-[1.6rem]">
               Two care sections. One review standard.
             </h2>
-            <SectionToggle value={activeSection} onChange={setActiveSection} />
+            <SectionToggle value={section} onChange={setSection} />
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <Card className="border-[#bcd4d4] p-4">
