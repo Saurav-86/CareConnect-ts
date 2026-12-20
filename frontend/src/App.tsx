@@ -9,6 +9,7 @@ import AboutPage from "./pages/public/AboutPage";
 import ContactPage from "./pages/public/ContactPage";
 import PrivacyPage from "./pages/public/PrivacyPage";
 import LoginPage from "./pages/auth/LoginPage";
+import RegisterPage from "./pages/auth/RegisterPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -45,6 +46,7 @@ function AppRoutes() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
       <Route element={<RequireRole role="CUSTOMER" />}>
         <Route path="/home" element={<PlaceholderPage title="Customer home" message="Your customer dashboard will be available in a later step." />} />
       </Route>
