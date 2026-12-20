@@ -1,5 +1,5 @@
 import { isApiConfigured } from "./lib/api/client";
-import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { PublicShell } from "./components/layout";
 import { RequireRole } from "./components/auth/RouteGuards";
 import { AuthProvider } from "./lib/auth";
@@ -10,6 +10,7 @@ import ContactPage from "./pages/public/ContactPage";
 import PrivacyPage from "./pages/public/PrivacyPage";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
+import IdentityPage from "./pages/vendor/IdentityPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -49,6 +50,11 @@ function AppRoutes() {
       <Route path="/register" element={<RegisterPage />} />
       <Route element={<RequireRole role="CUSTOMER" />}>
         <Route path="/home" element={<PlaceholderPage title="Customer home" message="Your customer dashboard will be available in a later step." />} />
+      </Route>
+      <Route element={<RequireRole role="VENDOR" />}>
+        <Route path="/caregiver" element={<Navigate to="/caregiver/verification/identity" replace />} />
+        <Route path="/caregiver/verification" element={<Navigate to="/caregiver/verification/identity" replace />} />
+        <Route path="/caregiver/verification/identity" element={<IdentityPage />} />
       </Route>
     </Routes>
   );
