@@ -45,4 +45,13 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
   });
 
+  it("protects the admin area and redirects signed-out visitors to login", async () => {
+    vi.stubEnv("VITE_API_URL", "http://localhost:4000/api/v1");
+    window.history.replaceState({}, "", "/admin/verification");
+    const { default: App } = await import("./App");
+
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+  });
 });

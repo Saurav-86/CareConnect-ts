@@ -15,6 +15,7 @@ import IdentityPage from "./pages/vendor/IdentityPage";
 import DocumentsPage from "./pages/vendor/DocumentsPage";
 import SectionsPage from "./pages/vendor/SectionsPage";
 import StatusPage from "./pages/vendor/StatusPage";
+import VerificationQueuePage from "./pages/admin/VerificationQueuePage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -66,6 +67,10 @@ function AppRoutes() {
         <Route path="/caregiver/verification/documents" element={<DocumentsPage />} />
         <Route path="/caregiver/verification/sections" element={<SectionsPage />} />
         <Route path="/caregiver/verification/status" element={<StatusPage />} />
+      </Route>
+      <Route element={<RequireRole role="ADMIN" />}>
+        <Route path="/admin" element={<Navigate to="/admin/verification" replace />} />
+        <Route path="/admin/verification" element={<VerificationQueuePage />} />
       </Route>
     </Routes>
   );
