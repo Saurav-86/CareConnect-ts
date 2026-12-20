@@ -7,7 +7,7 @@ import authRoutes from "./modules/auth/routes";
 import vendorRoutes from "./modules/vendor/routes";
 import adminRoutes from "./modules/admin/routes";
 import pagesRoutes from "./modules/pages/routes";
-import contactRoutes from "./modules/contact/routes";
+import contactRoutes from "./routes/contactRoutes";
 
 export function createApp() {
   const app = express();
@@ -20,7 +20,7 @@ export function createApp() {
   app.use("/api/v1/vendor", vendorRoutes);
   app.use("/api/v1/admin", adminRoutes);
   app.use("/api/v1/pages", pagesRoutes);
-  app.use("/api/v1", contactRoutes);
+  app.use("/api/v1/contact", contactRoutes);
 
   app.use(errorHandler);
   return app;

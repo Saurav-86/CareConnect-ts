@@ -49,9 +49,9 @@ The queue has no search or qualification fields; search is client-side over the 
 |---|---|---|---|---|
 | `GET /pages/about` | Public | No body | `{ title, content }` | None defined |
 | `GET /pages/privacy` | Public | No body | `{ title, content }` | None defined |
-| `POST /contact` | Public | `{ name, email, message }` (name max 100, message max 2000) | `202 { accepted: true }` | `VALIDATION_ERROR`, `INTERNAL_ERROR` |
+| `POST /contact` | Public | `{ name, email, message }` (name max 100, message max 2000) | `200 { sent: true }` | `VALIDATION_ERROR`, `EMAIL_SEND_FAILED` |
 
-The contact API has no `subject`; the UI prepends the subject to the message. The backend currently logs the contact name, email and message; frontend code does not log submitted values.
+The contact API has no `subject`; the UI prepends the subject to the message. Contact submissions are sent by email and are not stored or logged by the backend.
 
 ## Shared errors
 

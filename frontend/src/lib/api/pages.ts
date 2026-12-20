@@ -5,4 +5,4 @@ export const getAboutPage = (signal?: AbortSignal) => apiRequest<PageContent>("/
 export const getPrivacyPage = (signal?: AbortSignal) => apiRequest<PageContent>("/pages/privacy", { signal });
 
 export const sendContactMessage = (input: { name: string; email: string; message: string }) =>
-  apiRequest<{ accepted: true }>("/contact", { method: "POST", body: JSON.stringify(input) });
+  apiRequest<{ sent: true }>("/contact", { method: "POST", body: JSON.stringify(input) });

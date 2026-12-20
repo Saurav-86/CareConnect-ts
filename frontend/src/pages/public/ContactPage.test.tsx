@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe("ContactPage", () => {
   it("submits the subject with the message and shows success", async () => {
-    vi.mocked(sendContactMessage).mockResolvedValue({ accepted: true });
+    vi.mocked(sendContactMessage).mockResolvedValue({ sent: true });
     const user = userEvent.setup();
     render(<ContactPage />);
 
