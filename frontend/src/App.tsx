@@ -16,6 +16,7 @@ import DocumentsPage from "./pages/vendor/DocumentsPage";
 import SectionsPage from "./pages/vendor/SectionsPage";
 import StatusPage from "./pages/vendor/StatusPage";
 import VerificationQueuePage from "./pages/admin/VerificationQueuePage";
+import VerificationDetailPage from "./pages/admin/VerificationDetailPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -57,9 +58,11 @@ function AppRoutes() {
       </Route>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+
       <Route element={<RequireRole role="CUSTOMER" />}>
         <Route path="/home" element={<PlaceholderPage title="Customer home" message="Your customer dashboard will be available in a later step." />} />
       </Route>
+
       <Route element={<RequireRole role="VENDOR" />}>
         <Route path="/caregiver" element={<Navigate to="/caregiver/verification/identity" replace />} />
         <Route path="/caregiver/verification" element={<Navigate to="/caregiver/verification/identity" replace />} />
@@ -68,9 +71,11 @@ function AppRoutes() {
         <Route path="/caregiver/verification/sections" element={<SectionsPage />} />
         <Route path="/caregiver/verification/status" element={<StatusPage />} />
       </Route>
+
       <Route element={<RequireRole role="ADMIN" />}>
         <Route path="/admin" element={<Navigate to="/admin/verification" replace />} />
         <Route path="/admin/verification" element={<VerificationQueuePage />} />
+        <Route path="/admin/verification/:id" element={<VerificationDetailPage />} />
       </Route>
     </Routes>
   );
