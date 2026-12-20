@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -19,40 +20,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
+  const [sessionRestoreError, setSessionRestoreError] = useState<string | null>(null);
   const [pendingGoogleIdToken, setPendingGoogleIdToken] = useState<string | null>(null);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     const token = getToken();
     if (!token) {
+      setUser(null);
       setLoading(false);
       return () => { active = false; controller.abort(); };
     }
 
+    setLoading(true);
+    setSessionRestoreError(null);
     authApi.getMe(controller.signal)
       .then((currentUser) => {
-        if (active) setUser(currentUser);
+        if (active) {
+          setUser(currentUser);
+          setMessage(null);
+        }
       })
       .catch((error: unknown) => {
         if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
-        clearToken();
         setUser(null);
-        const nextMessage = error instanceof ApiError ? error.message : "Your session could not be restored. Please log in again.";
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          clearToken();
+          setSessionRestoreError(null);
+          setMessage(error.message);
+          navigate("/login", { replace: true, state: { message: error.message } });
+          return;
+        }
+
+        const nextMessage = error instanceof ApiError
+          ? error.message
+          : "We couldn't verify your session. Check your connection and try again.";
+        setSessionRestoreError(nextMessage);
         setMessage(nextMessage);
-        navigate("/login", { replace: true, state: { message: "Please log in again." } });
       })
       .finally(() => {
         if (active) setLoading(false);
       });
 
     return () => { active = false; controller.abort(); };
-  }, [navigate]);
+  }, [navigate, restoreAttempt]);
 
   useEffect(() => {
     const onUnauthorized = () => {
       setUser(null);
       setMessage("Please log in again.");
+      setSessionRestoreError(null);
       navigate("/login", { replace: true, state: { message: "Please log in again." } });
     };
     const onInactive = (event: Event) => {
@@ -60,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const reason = typeof detail === "string" ? detail : "Your account is not active.";
       setUser(null);
       setMessage(reason);
+      setSessionRestoreError(null);
       navigate("/login", { replace: true, state: { message: reason } });
     };
     window.addEventListener("careconnect:unauthorized", onUnauthorized);
@@ -70,17 +90,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [navigate]);
 
+  const retrySessionRestore = useCallback(() => {
+    setRestoreAttempt((attempt) => attempt + 1);
+  }, []);
+
   const value = useMemo<AuthContextValue>(() => ({
     user,
     loading,
     message,
+    sessionRestoreError,
     pendingGoogleIdToken,
     setPendingGoogleIdToken,
+    retrySessionRestore,
     async login(email, password) {
       const result = await authApi.login({ email, password });
       setToken(result.token);
       setUser(result.user);
       setMessage(null);
+      setSessionRestoreError(null);
+      return result.user;
     },
     register: authApi.register,
     async googleLogin(idToken, role) {
@@ -90,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(result.user);
         setPendingGoogleIdToken(null);
         setMessage(null);
+        setSessionRestoreError(null);
       } else {
         setPendingGoogleIdToken(idToken);
       }
@@ -102,9 +131,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearToken();
         setUser(null);
         setPendingGoogleIdToken(null);
+        setSessionRestoreError(null);
       }
     },
-  }), [user, loading, message, pendingGoogleIdToken]);
+  }), [user, loading, message, sessionRestoreError, pendingGoogleIdToken, retrySessionRestore]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

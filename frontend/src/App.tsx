@@ -1,10 +1,14 @@
 import { isApiConfigured } from "./lib/api/client";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { PublicShell } from "./components/layout";
+import { RequireRole } from "./components/auth/RouteGuards";
+import { AuthProvider } from "./lib/auth";
+import { Card, Eyebrow } from "./components/ui";
 import LandingPage from "./pages/public/LandingPage";
 import AboutPage from "./pages/public/AboutPage";
 import ContactPage from "./pages/public/ContactPage";
 import PrivacyPage from "./pages/public/PrivacyPage";
+import LoginPage from "./pages/auth/LoginPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -23,16 +27,42 @@ export default function App() {
   }
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<PublicShell><Outlet /></PublicShell>}>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </BrowserRouter>
+  );
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<PublicShell><Outlet /></PublicShell>}>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<RequireRole role="CUSTOMER" />}>
+        <Route path="/home" element={<PlaceholderPage title="Customer home" message="Your customer dashboard will be available in a later step." />} />
+      </Route>
+    </Routes>
+  );
+}
+
+function PlaceholderPage({ title, message }: { title: string; message: string }) {
+  return (
+    <PublicShell>
+      <main className="mx-auto max-w-page px-5 py-12 sm:px-8">
+        <Card>
+          <Eyebrow>CareConnect</Eyebrow>
+          <h1 className="mt-2 font-heading text-2xl font-semibold text-primary">{title}</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">{message}</p>
+        </Card>
+      </main>
+    </PublicShell>
   );
 }
 

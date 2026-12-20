@@ -1,9 +1,18 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "./test/memoryStorage";
+
+beforeEach(() => {
+  memoryStorage.clear();
+  vi.stubGlobal("localStorage", memoryStorage);
+});
 
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  window.history.replaceState({}, "", "/");
+  memoryStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 describe("App", () => {
@@ -25,4 +34,15 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: /configuration required/i })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(/Set.*VITE_API_URL.*backend API URL/);
   });
+
+  it("renders the login page for its public route", async () => {
+    vi.stubEnv("VITE_API_URL", "http://localhost:4000/api/v1");
+    window.history.replaceState({}, "", "/login");
+    const { default: App } = await import("./App");
+
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+  });
+
 });

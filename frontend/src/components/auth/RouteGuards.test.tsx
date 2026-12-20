@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { RequireAuth, RequireRole } from "./RouteGuards";
@@ -83,6 +84,35 @@ describe("RequireRole", () => {
 
     expect(await screen.findByText("Login page")).toBeInTheDocument();
     expect(localStorage.getItem("careconnect.token")).toBeNull();
+  });
+
+  it("clears the token when /auth/me returns 403", async () => {
+    seedToken();
+    vi.mocked(getMe).mockRejectedValue(new ApiError(403, "ACCOUNT_INACTIVE", "Account is not active"));
+
+    renderAuthRoutes("/home");
+
+    expect(await screen.findByText("Login page")).toBeInTheDocument();
+    expect(localStorage.getItem("careconnect.token")).toBeNull();
+  });
+
+  it.each([
+    ["a network failure", new TypeError("fetch failed")],
+    ["a server error", new ApiError(503, "INTERNAL_ERROR", "Service unavailable")],
+  ])("keeps the token and offers a retry after %s", async (_label, failure) => {
+    seedToken();
+    vi.mocked(getMe)
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce(customer);
+    const user = userEvent.setup();
+
+    renderAuthRoutes("/home");
+
+    expect(await screen.findByRole("heading", { name: "We couldn't verify your session" })).toBeInTheDocument();
+    expect(localStorage.getItem("careconnect.token")).toBe("test-token");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Customer home")).toBeInTheDocument();
+    expect(getMe).toHaveBeenCalledTimes(2);
   });
 
   it("redirects a customer away from an admin route to the customer home", async () => {
