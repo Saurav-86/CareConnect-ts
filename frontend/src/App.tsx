@@ -11,6 +11,7 @@ import PrivacyPage from "./pages/public/PrivacyPage";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
 import IdentityPage from "./pages/vendor/IdentityPage";
+import DocumentsPage from "./pages/vendor/DocumentsPage";
 
 export default function App() {
   if (import.meta.env.DEV && !isApiConfigured()) {
@@ -55,6 +56,7 @@ function AppRoutes() {
         <Route path="/caregiver" element={<Navigate to="/caregiver/verification/identity" replace />} />
         <Route path="/caregiver/verification" element={<Navigate to="/caregiver/verification/identity" replace />} />
         <Route path="/caregiver/verification/identity" element={<IdentityPage />} />
+        <Route path="/caregiver/verification/documents" element={<DocumentsPage />} />
       </Route>
     </Routes>
   );
